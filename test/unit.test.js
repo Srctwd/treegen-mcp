@@ -3,8 +3,9 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { checkRecipe, readRecipe, save, target } from '../src/files.js'
+import { readRecipe, save, target } from '../src/files.js'
 import { compareTextures, inspectGlb } from '../src/glb.js'
+import { checkRecipe } from '../src/plants.js'
 import { adjustments, dress } from '../src/recipe.js'
 
 function glb(image) {

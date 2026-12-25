@@ -36,13 +36,6 @@ export async function readRecipe(path) {
     if (error instanceof SyntaxError) throw Error(`${file} is not valid JSON`)
     throw error
   }
-  return checkRecipe(recipe)
-}
-export function checkRecipe(recipe) {
-  if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe) || typeof recipe.species !== 'string')
-    throw Error('Expected a TreeGen plant recipe with a species')
-  if (recipe.kind !== undefined && recipe.kind !== 'treegen-plant')
-    throw Error(`Only plant recipes are supported here, not ${recipe.kind}`)
   return recipe
 }
 export async function readGlb(path) {
