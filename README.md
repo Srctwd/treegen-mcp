@@ -122,6 +122,8 @@ Relative paths start at `TREEGEN_OUTPUT_DIR`, or the folder the server runs in.
 
 ## Development
 
+AI agents working with this project should read [AGENTS.md](AGENTS.md).
+
 ```sh
 npm test           # under a minute
 npm run vendor     # rebuild vendor/treegen.js from the pinned TreeGen commit
