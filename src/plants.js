@@ -2,6 +2,8 @@
 // request, so nothing is kept between them.
 import './dom.js'
 import * as treegen from '../vendor/treegen.js'
+import { fitBudget } from './budget.js'
+import { stripTextures } from './glb.js'
 import { adjustments, dress } from './recipe.js'
 import { extent, fit, render, sheet } from './render.js'
 
@@ -98,14 +100,16 @@ export function checkRecipe(recipe) {
 }
 
 // Turns a request into a full recipe. The steps run in this order:
-// recipe or species, seed, dress_as, changes.
-export async function resolve({ species, seed, recipe, dress_as, keep_flowers, changes, mesh_profile }) {
+// recipe or species, seed, dress_as, changes, max_triangles.
+export async function resolve({ species, seed, recipe, dress_as, keep_flowers, changes, max_triangles, mesh_profile }) {
   if (!species === !recipe) throw TypeError('Give either species or recipe')
   if (seed !== undefined && !(Number.isInteger(seed) && seed >= 0 && seed <= 999999))
     throw RangeError('seed must be a whole number from 0 to 999999')
   if (changes !== undefined && !plain(changes)) throw TypeError('changes must be an object')
   if (mesh_profile !== undefined && !['full', 'game', 'mobile'].includes(mesh_profile))
     throw RangeError('mesh_profile must be full, game or mobile')
+  if (max_triangles !== undefined && !(Number.isInteger(max_triangles) && max_triangles > 0))
+    throw RangeError('max_triangles must be a whole number above 0')
   let model, lod, adjusted
   if (recipe) {
     asset(checkRecipe(recipe).species)
@@ -127,10 +131,27 @@ export async function resolve({ species, seed, recipe, dress_as, keep_flowers, c
     if (Object.keys(rest).length) model = await edit(model, 'treegen_edit', rest)
     if (growth) model = await edit(model, 'treegen_growth', growth)
   }
-  const project = treegen.readProject(
-    treegen.plantProject(model, { ...lod, profile: mesh_profile ?? lod?.profile ?? 'game' }),
-  )
-  return { project, adjusted: adjusted && Object.keys(adjusted).length ? adjusted : undefined }
+  const finish = (model) =>
+    treegen.readProject(
+      treegen.plantProject(model, { ...lod, profile: mesh_profile ?? lod?.profile ?? 'game' }),
+    )
+  let project = finish(model)
+  let fitted
+  if (max_triangles) {
+    // Small textures make the trial builds quicker. They do not affect the mesh.
+    const trial = (changes) =>
+      grow({ ...finish(rules({ ...model, ...changes })), resolution: 128, barkResolution: 0 }, triangles)
+    fitted = await fitBudget({
+      recipe: model,
+      limits: await tools(project).call('treegen_controls'),
+      locked: new Set(Object.keys(changes ?? {})),
+      max: max_triangles,
+      count: trial,
+    })
+    project = finish(rules({ ...model, ...fitted }))
+  }
+  const some = (value) => (value && Object.keys(value).length ? value : undefined)
+  return { project, adjusted: some(adjusted), fitted: some(fitted) }
 }
 
 export async function controls(request) {
@@ -138,23 +159,27 @@ export async function controls(request) {
   return tools(project).call('treegen_controls')
 }
 
-// Builds the plant, hands it to `use`, then frees it.
-export async function build(request, use) {
-  const { project, adjusted } = await resolve(request)
-  const { kind, version, lod, ...recipe } = project
+// Grows a resolved plant, hands its mesh to `use`, then frees it.
+async function grow({ kind, version, lod, ...recipe }, use) {
   const tree = treegen.createTree(recipe)
   let model = tree
   try {
     const { factor } = treegen.planTreeLODs(tree, lod).levels[0]
     if (factor !== 1) model = treegen.createMeshLOD(tree, factor)
-    return await use(model, summary(project, model, adjusted), { tree, lod })
+    return await use(model, tree)
   } finally {
     if (model !== tree) model.dispose()
     tree.dispose()
   }
 }
+const triangles = (model) => model.children.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0)
 
-function summary({ species, seed, height, lod }, model, adjusted) {
+export async function build(request, use) {
+  const { project, ...notes } = await resolve(request)
+  return grow(project, (model, tree) => use(model, summary(project, model, notes), { tree, lod: project.lod }))
+}
+
+function summary({ species, seed, height, lod }, model, { adjusted, fitted }) {
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
   for (const { geometry } of model.children) {
@@ -169,22 +194,25 @@ function summary({ species, seed, height, lod }, model, adjusted) {
   const metres = (axis) => Math.round((max[axis] - min[axis]) * 100) / 100
   return {
     species, seed, height, mesh_profile: lod.profile,
-    triangles: model.children.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0),
+    triangles: triangles(model),
     leaves: model.stats.leaves,
     size: { width: metres(0), height: metres(1), depth: metres(2) },
     ...(adjusted && { adjusted }),
+    ...(fitted && { fitted }),
   }
 }
 
-export function exportModel(request, format = 'glb') {
+export function exportModel(request, format = 'glb', { textures = true } = {}) {
   if (!Object.hasOwn(formats, format)) throw RangeError('format must be one of ' + Object.keys(formats).join(', '))
+  if (!textures && format !== 'glb') throw RangeError('textures: false only works with glb')
   return build(request, async (model, info, { tree, lod }) => {
     let data
     if (format === 'glb' || format === 'gltf')
       data = await treegen.glb(model, format === 'glb', treegen.createTreeColliders(tree, lod.collision))
     else if (format === 'obj') data = treegen.objMesh(model)
     else data = await treegen.meshFile(model, format)
-    return { data: Buffer.from(data), info }
+    data = Buffer.from(data)
+    return { data: textures ? data : stripTextures(data), info }
   })
 }
 

@@ -56,12 +56,12 @@ const routes = {
       }),
     ),
   'POST /recipe': async (body) => {
-    const { project, adjusted } = await plants.resolve(body)
-    return json({ recipe: project, ...(adjusted && { adjusted }) })
+    const { project, ...notes } = await plants.resolve(body)
+    return json({ recipe: project, ...notes })
   },
   'POST /controls': async (body) => json(await plants.controls(body)),
-  'POST /model': async ({ format = 'glb', ...request }) => {
-    const { data, info } = await plants.exportModel(request, format)
+  'POST /model': async ({ format = 'glb', textures = true, ...request }) => {
+    const { data, info } = await plants.exportModel(request, format, { textures })
     return file(plants.formats[format][1], data, info)
   },
   'POST /preview': async ({ width, angle, ...request }) => {

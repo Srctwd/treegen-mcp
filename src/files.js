@@ -12,6 +12,7 @@ export function locate(path) {
 function checkExtension(file, extension) {
   if (extname(file).toLowerCase() !== extension) throw Error(`Path must end in ${extension}: ${file}`)
 }
+export const readRecipe = readJson
 // Resolves an output path, before any slow work is done for it.
 export async function target(path, extension, overwrite) {
   const file = locate(path)
@@ -25,18 +26,16 @@ export async function save({ file, flag }, data) {
   await writeFile(file, data, { flag })
   return file
 }
-export async function readRecipe(path) {
+export async function readJson(path) {
   const file = locate(path)
   checkExtension(file, '.json')
-  if ((await stat(file)).size > recipeLimit) throw Error('Recipe is larger than 3 MiB')
-  let recipe
+  if ((await stat(file)).size > recipeLimit) throw Error('File is larger than 3 MiB')
   try {
-    recipe = JSON.parse(await readFile(file, 'utf8'))
+    return JSON.parse(await readFile(file, 'utf8'))
   } catch (error) {
     if (error instanceof SyntaxError) throw Error(`${file} is not valid JSON`)
     throw error
   }
-  return recipe
 }
 export async function readGlb(path) {
   const file = locate(path)

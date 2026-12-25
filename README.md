@@ -47,6 +47,7 @@ Every request describes the whole plant, and the same description always gives t
 | `dress_as` | A species or recipe to copy leaves, bark and colours from |
 | `keep_flowers` | Keep flowers and fruit when `dress_as` is used |
 | `changes` | Any TreeGen settings, such as `height`, `branches`, `density` or `leafSize` |
+| `max_triangles` | Simplify the plant until it fits. Settings given in `changes` are kept |
 | `mesh_profile` | `full`, `game` (default) or `mobile` |
 
 ## Requests
@@ -56,11 +57,34 @@ Every request describes the whole plant, and the same description always gives t
 | `GET /plants?search=oak&kind=tree&limit=10` | Matching library plants |
 | `POST /recipe` | The full recipe |
 | `POST /controls` | The settings `changes` accepts, with their limits |
-| `POST /model` + `format` | The model: `glb`, `gltf`, `fbx`, `obj`, `usdz`, `ply` or `stl` |
+| `POST /model` + `format`, `textures` | The model: `glb`, `gltf`, `fbx`, `obj`, `usdz`, `ply` or `stl`. `textures: false` leaves the images out of a `glb` |
 | `POST /preview` + `width`, `angle` | A PNG |
 | `POST /compare` + `variants`, `same_scale`, `width`, `angle` | One PNG with up to nine numbered versions |
 
 `variants` is a list of plant descriptions, each laid over the main one. Files come with an `X-Plant` header: JSON with triangle counts and sizes. Errors are JSON: `{"error": "Invalid height. Allowed: 1 to 100 (number)"}`.
+
+## Keep a list of assets
+
+Put every plant a project uses in one JSON file. Paths start at the file's own folder.
+
+```json
+{
+  "assets": {
+    "OakBush": {
+      "file": "models/oak-bush.glb",
+      "textures": false,
+      "plant": { "species": "Bigleaf Hydrangea", "dress_as": "recipes/oak.json", "seed": 7, "max_triangles": 1800 }
+    }
+  }
+}
+```
+
+```sh
+node src/index.js build plants.json            # all of them
+node src/index.js build plants.json OakBush    # only this one
+```
+
+It needs no running server. Files whose content did not change are left alone, and other fields in the list are ignored, so a project can keep its own notes there.
 
 ## Use it from an AI agent
 
@@ -76,7 +100,7 @@ Or let the agent's program start it when needed, with no server to keep running:
 claude mcp add --scope user treegen -- node /path/to/treegen-mcp/src/index.js --stdio
 ```
 
-The tools are `search_plants`, `list_controls`, `preview`, `compare_variants`, `export_model`, `save_recipe` and `inspect_glb`. Then ask, for example:
+The tools are `search_plants`, `list_controls`, `preview`, `compare_variants`, `export_model`, `save_recipe`, `build_assets` and `inspect_glb`. Then ask, for example:
 
 > Make a bush that matches the oak in `english-oak.json`. Start from a real shrub, keep it under 2,000 triangles, show me a few options, then export the best one as `oak-bush.glb`.
 
@@ -85,6 +109,7 @@ Relative paths start at `TREEGEN_OUTPUT_DIR`, or the folder the server runs in.
 ## Tips
 
 - **Pick the species for the shape.** A shrub dressed as an oak makes a better bush than an oak shrunk to 2 m.
+- **Set `max_triangles`** and let the server find the settings. To do it by hand:
 - **`branchCards: "single"`** draws leaf clusters as flat cards and saves the most triangles.
 - **Then lower** `branches`, `forks`, `ringRes` and `curveRes`, and raise `density` or `leafSize` to fill the gaps.
 - **Avoid `widthCap` and `heightCap`** unless you want a clipped hedge.
@@ -93,12 +118,12 @@ Relative paths start at `TREEGEN_OUTPUT_DIR`, or the folder the server runs in.
 
 - Models are the same as those TreeGen's website exports. Pictures are drawn by a simple built-in renderer, so their light and colours differ from the website's.
 - Forests, impostors, LOD bundles and wind previews need a graphics card and are not included.
-- The server only accepts connections from your own computer, and refuses requests made by websites. Agents can write files anywhere your account can, but replace one only when they pass `overwrite: true`.
+- The server only accepts connections from your own computer, and refuses requests made by websites. Agents can write files anywhere your account can, but replace one only when they pass `overwrite: true` or build an asset list that names it.
 
 ## Development
 
 ```sh
-npm test           # about 25 seconds
+npm test           # under a minute
 npm run vendor     # rebuild vendor/treegen.js from the pinned TreeGen commit
 ```
 

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { buildList } from './list.js'
 import { readGlb, readRecipe, save, target } from './files.js'
 import { compareTextures, inspectGlb } from './glb.js'
 import * as plants from './plants.js'
@@ -10,8 +11,9 @@ same description always gives the same plant. Usual order: search_plants, compar
 - species decides how a plant grows. For a bush, start from a shrub, not from a shrunken tree.
 - dress_as gives the plant another one's leaves, bark and colours. Use it to match an existing tree.
 - Useful form settings: height (metres), radius, branches, forks, spread, start, density, leafSize.
-- To save triangles, first set branchCards to "single" (leaf clusters as cards), then lower branches, forks,
-  ringRes and curveRes. Raise density or leafSize to fill the gaps.
+- Set max_triangles and the settings are found for you. By hand: branchCards "single" (leaf clusters as cards)
+  saves the most, then lower ringRes, curveRes, branches and forks, and raise density or leafSize to fill gaps.
+- A project may keep an asset list, a JSON file of every plant it uses. Add plants there and run build_assets.
 - widthCap and heightCap flatten leaves against a box. Avoid them unless a clipped hedge is wanted.
 - Look at the pictures. Settings alone do not show whether a plant is sparse or boxy.`
 
@@ -29,6 +31,7 @@ const plant = {
     .describe('Copy the leaves, bark and colours of this species, .json recipe path or recipe'),
   keep_flowers: z.boolean().optional().describe('Keep flowers and fruit when dress_as is used'),
   changes: settings.optional().describe('Settings to change, for example {"height": 2, "branches": 11}. See list_controls'),
+  max_triangles: z.number().int().min(1).optional().describe('Simplify the plant to fit. Settings given in changes are kept'),
   mesh_profile: z.enum(['full', 'game', 'mobile']).optional().describe('Mesh detail. Default: the recipe\'s own, or game'),
 }
 const angle = z.number().min(-360).max(360).default(0).describe('Turn the camera around the plant, in degrees')
@@ -114,11 +117,12 @@ export function createMcp(version) {
       ...plant,
       path: z.string().describe('Output file. Relative paths start at TREEGEN_OUTPUT_DIR or the working folder'),
       format: z.enum(Object.keys(plants.formats)).default('glb'),
+      textures: z.boolean().default(true).describe('false leaves the images out of a glb, for a game that shares materials'),
       overwrite: z.boolean().default(false),
     },
-    async ({ path, format, overwrite, ...request }) => {
+    async ({ path, format, textures, overwrite, ...request }) => {
       const output = await target(path, plants.formats[format][0], overwrite)
-      const { data, info } = await plants.exportModel(await open(request), format)
+      const { data, info } = await plants.exportModel(await open(request), format, { textures })
       const file = await save(output, data)
       return text({ file, ...info, ...(format === 'glb' ? inspectGlb(data) : { bytes: data.length }) })
     },
@@ -131,10 +135,21 @@ export function createMcp(version) {
     { ...plant, path: z.string(), overwrite: z.boolean().default(false) },
     async ({ path, overwrite, ...request }) => {
       const output = await target(path, '.json', overwrite)
-      const { project, adjusted } = await plants.resolve(await open(request))
+      const { project, ...notes } = await plants.resolve(await open(request))
       const file = await save(output, JSON.stringify(project, null, 2) + '\n')
-      return text({ file, species: project.species, ...(adjusted && { adjusted }) })
+      return text({ file, species: project.species, ...notes })
     },
+    true,
+  )
+
+  tool(
+    'build_assets',
+    'Build the plants in an asset list and write each file that changed. The list is JSON: {"assets": {"OakBush": {"file": "bushes/oak.glb", "textures": false, "plant": {"species": "...", ...}}}}. Paths in it start at its own folder.',
+    {
+      path: z.string().describe('The list, a .json file'),
+      only: z.array(z.string()).optional().describe('Names to build. Default: all'),
+    },
+    async ({ path, only }) => text(await buildList(path, only)),
     true,
   )
 

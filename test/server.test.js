@@ -1,8 +1,8 @@
 // Runs the real server and talks to it over HTTP, as scripts and agents do.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -102,6 +102,49 @@ test('pictures show a plant, and turn with the angle', async () => {
   assert.ok(!shots[0].equals(shots[1]))
 })
 
+test('fits a triangle budget, and the recipe it finds repeats the result', async () => {
+  const request = { species: 'Silver Birch', max_triangles: 2000 }
+  const { recipe, fitted } = await (await post('/recipe', request)).json()
+  assert.equal(fitted.branchCards, 'single')
+  const { triangles } = JSON.parse((await post('/preview', { recipe, width: 100 })).headers.get('x-plant'))
+  assert.ok(triangles <= 2000 && triangles > 1200, `${triangles} triangles`)
+  // Settings the caller chose are not touched, even if the budget then fails.
+  const failed = await (await post('/recipe', { ...request, max_triangles: 300, changes: { branches: 40 } })).json()
+  assert.match(failed.error, /the least is \d+\. Settings in changes are kept as given: branches/)
+})
+
+test('leaves textures out but keeps the mesh and material names', async () => {
+  const [full, bare] = await Promise.all(
+    [true, false].map(async (textures) => Buffer.from(await (await post('/model', { ...bush, textures })).arrayBuffer())),
+  )
+  const [a, b] = [inspectGlb(full), inspectGlb(bare)]
+  assert.ok(bare.length < full.length / 5)
+  assert.equal(bare.readUInt32LE(8), bare.length)
+  assert.deepEqual(b.baseColourTextures, {})
+  assert.deepEqual([b.trianglesByMaterial, b.bounds], [a.trianglesByMaterial, a.bounds])
+  assert.equal((await post('/model', { ...bush, textures: false, format: 'fbx' })).status, 400)
+})
+
+test('builds an asset list, and only writes what changed', async () => {
+  const list = join(dir, 'plants.json')
+  const assets = {
+    Bush: { file: 'made/bush.glb', textures: false, plant: { ...bush, dress_as: 'look.json' }, materials: 'ignored' },
+    Bad: { file: 'made/bad.glb', plant: { species: 'Oakk' } },
+  }
+  await writeFile(list, JSON.stringify({ assets }))
+  await writeFile(join(dir, 'look.json'), JSON.stringify((await (await post('/recipe', { species: 'English Oak' })).json()).recipe))
+  const { value: first } = await call('build_assets', { path: 'plants.json' })
+  assert.deepEqual([first[0].status, first[1].error], ['created', 'No plant named "Oakk".'])
+  assert.equal((await readFile(join(dir, 'made/bush.glb'))).length, first[0].bytes)
+
+  const again = spawnSync(process.execPath, [index, 'build', list, 'Bush'], { encoding: 'utf8' })
+  assert.equal(JSON.parse(again.stdout).status, 'unchanged')
+  assert.equal(again.status, 0)
+  assets.Bush.plant.seed = 5
+  await writeFile(list, JSON.stringify({ assets }))
+  assert.equal((await call('build_assets', { path: 'plants.json', only: ['Bush'] })).value[0].status, 'updated')
+})
+
 test('clear errors', async () => {
   const error = async (route, body, status, pattern) => {
     const response = await post(route, body)
@@ -155,6 +198,6 @@ test('an agent compares, exports and saves over MCP', async () => {
 test('MCP over standard input and output', async () => {
   const stdio = new Client({ name: 'test', version: '1' })
   await stdio.connect(new StdioClientTransport({ command: process.execPath, args: [index, '--stdio'] }))
-  assert.equal((await stdio.listTools()).tools.length, 7)
+  assert.equal((await stdio.listTools()).tools.length, 8)
   await stdio.close()
 })

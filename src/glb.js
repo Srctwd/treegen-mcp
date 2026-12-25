@@ -7,11 +7,14 @@ function imageSize(data) {
   return null
 }
 
-export function inspectGlb(data) {
+function parse(data) {
   if (data.length < 20 || data.toString('latin1', 0, 4) !== 'glTF') throw Error('Not a GLB file')
   const jsonLength = data.readUInt32LE(12)
-  const doc = JSON.parse(data.toString('utf8', 20, 20 + jsonLength))
-  const binary = data.subarray(28 + jsonLength)
+  return { doc: JSON.parse(data.toString('utf8', 20, 20 + jsonLength)), binary: data.subarray(28 + jsonLength) }
+}
+
+export function inspectGlb(data) {
+  const { doc } = parse(data)
   const materials = {}
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
@@ -29,17 +32,8 @@ export function inspectGlb(data) {
       }
     }
   const baseColour = {}
-  for (const material of doc.materials ?? []) {
-    const texture = material.pbrMetallicRoughness?.baseColorTexture
-    const view = doc.bufferViews?.[doc.images?.[doc.textures?.[texture?.index]?.source]?.bufferView]
-    if (!view) continue
-    const start = view.byteOffset ?? 0
-    const image = binary.subarray(start, start + view.byteLength)
-    baseColour[material.name] = {
-      size: imageSize(image),
-      sha256: createHash('sha256').update(image).digest('hex').slice(0, 16),
-    }
-  }
+  for (const [name, image] of Object.entries(baseColours(data)))
+    baseColour[name] = { size: imageSize(image), sha256: createHash('sha256').update(image).digest('hex').slice(0, 16) }
   const round = (v) => Math.round(v * 1000) / 1000
   return {
     bytes: data.length,
@@ -51,6 +45,58 @@ export function inspectGlb(data) {
       : null,
     baseColourTextures: baseColour,
   }
+}
+
+// The base colour images inside a GLB, by material name.
+export function baseColours(data) {
+  const { doc, binary } = parse(data)
+  const out = {}
+  for (const material of doc.materials ?? []) {
+    const texture = material.pbrMetallicRoughness?.baseColorTexture
+    const view = doc.bufferViews?.[doc.images?.[doc.textures?.[texture?.index]?.source]?.bufferView]
+    if (view) out[material.name] = binary.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength)
+  }
+  return out
+}
+
+// Removes the images. Materials keep their names, so that an engine can put
+// shared ones in their place.
+export function stripTextures(data) {
+  const { doc, binary } = parse(data)
+  const unused = new Set((doc.images ?? []).map((image) => image.bufferView))
+  for (const material of doc.materials ?? [])
+    for (const holder of [material, material.pbrMetallicRoughness ?? {}, ...Object.values(material.extensions ?? {})])
+      for (const key of Object.keys(holder)) if (key.endsWith('Texture')) delete holder[key]
+  for (const key of ['images', 'textures', 'samplers']) delete doc[key]
+  const parts = []
+  const views = []
+  const moved = new Map()
+  let length = 0
+  doc.bufferViews.forEach((view, index) => {
+    if (unused.has(index)) return
+    const start = view.byteOffset ?? 0
+    const part = Buffer.alloc(Math.ceil(view.byteLength / 4) * 4)
+    binary.copy(part, 0, start, start + view.byteLength)
+    moved.set(index, views.length)
+    views.push({ ...view, byteOffset: length })
+    parts.push(part)
+    length += part.length
+  })
+  for (const accessor of doc.accessors) accessor.bufferView = moved.get(accessor.bufferView)
+  doc.bufferViews = views
+  doc.buffers = [{ byteLength: length }]
+  let json = Buffer.from(JSON.stringify(doc))
+  json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, ' ')])
+  const head = Buffer.alloc(20)
+  head.write('glTF', 0, 'latin1')
+  head.writeUInt32LE(2, 4)
+  head.writeUInt32LE(28 + json.length + length, 8)
+  head.writeUInt32LE(json.length, 12)
+  head.write('JSON', 16, 'latin1')
+  const middle = Buffer.alloc(8)
+  middle.writeUInt32LE(length, 0)
+  middle.write('BIN\0', 4, 'latin1')
+  return Buffer.concat([head, json, middle, ...parts])
 }
 
 // Which materials of `a` use exactly the texture that `b` has under that name.
