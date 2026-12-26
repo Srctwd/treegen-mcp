@@ -198,6 +198,6 @@ test('an agent compares, exports and saves over MCP', async () => {
 test('MCP over standard input and output', async () => {
   const stdio = new Client({ name: 'test', version: '1' })
   await stdio.connect(new StdioClientTransport({ command: process.execPath, args: [index, '--stdio'] }))
-  assert.equal((await stdio.listTools()).tools.length, 8)
+  assert.equal((await stdio.listTools()).tools.length, 9)
   await stdio.close()
 })

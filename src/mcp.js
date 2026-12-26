@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { buildList } from './list.js'
 import { readGlb, readRecipe, save, target } from './files.js'
+import { installList } from './godot.js'
 import { compareTextures, inspectGlb } from './glb.js'
 import * as plants from './plants.js'
 
@@ -13,7 +14,8 @@ same description always gives the same plant. Usual order: search_plants, compar
 - Useful form settings: height (metres), radius, branches, forks, spread, start, density, leafSize.
 - Set max_triangles and the settings are found for you. By hand: branchCards "single" (leaf clusters as cards)
   saves the most, then lower ringRes, curveRes, branches and forks, and raise density or leafSize to fill gaps.
-- A project may keep an asset list, a JSON file of every plant it uses. Add plants there and run build_assets.
+- A project may keep an asset list, a JSON file of every plant it uses. Add plants there and run build_assets,
+  or install_in_godot when the list is inside a Godot project.
 - widthCap and heightCap flatten leaves against a box. Avoid them unless a clipped hedge is wanted.
 - Look at the pictures. Settings alone do not show whether a plant is sparse or boxy.`
 
@@ -150,6 +152,17 @@ export function createMcp(version) {
       only: z.array(z.string()).optional().describe('Names to build. Default: all'),
     },
     async ({ path, only }) => text(await buildList(path, only)),
+    true,
+  )
+
+  tool(
+    'install_in_godot',
+    'Build the plants in an asset list that is inside a Godot 4 project, and install them: writes each .glb, makes <Name>.tscn if there is none, links shared materials, imports, then loads every scene in Godot to check it. An entry with "materials": "english_oak" and "textures": false uses english_oak_bark.tres, english_oak_leaf.tres and so on, which are made from the plant when missing. Only share a set between plants with the same look. The list may say where they are: "godot": {"materials": "res://materials", "textures": "res://textures"}. Needs Godot on PATH or in GODOT.',
+    {
+      path: z.string().describe('The list, a .json file inside the Godot project'),
+      only: z.array(z.string()).optional().describe('Names to install. Default: all'),
+    },
+    async ({ path, only }) => text(await installList(path, only)),
     true,
   )
 

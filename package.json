@@ -1,6 +1,6 @@
 {
   "name": "treegen-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "HTTP and MCP server that lets scripts and AI agents design and export procedural plants with TreeGen (ProcThreeTree). No browser needed",
   "license": "MIT",
   "type": "module",

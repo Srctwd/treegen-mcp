@@ -7,15 +7,20 @@ import { exportModel, formats } from './plants.js'
 
 const plain = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 
-async function buildAsset(name, { file, textures, plant }, folder) {
-  if (typeof file !== 'string' || !plain(plant)) throw Error('An asset needs a file and a plant')
-  const format = Object.keys(formats).find((key) => formats[key][0] === extname(file).toLowerCase())
-  if (!format) throw Error(`Unknown model type: ${file}`)
+// A plant from a list, with the recipe files it names read in.
+export async function readPlant(plant, folder) {
   const request = { ...plant }
   for (const key of ['recipe', 'dress_as'])
     if (typeof request[key] === 'string' && (key === 'recipe' || /\.json$/i.test(request[key])))
       request[key] = await readRecipe(resolve(folder, request[key]))
-  const { data, info } = await exportModel(request, format, { textures })
+  return request
+}
+
+async function buildAsset(name, { file, textures, plant }, folder) {
+  if (typeof file !== 'string' || !plain(plant)) throw Error('An asset needs a file and a plant')
+  const format = Object.keys(formats).find((key) => formats[key][0] === extname(file).toLowerCase())
+  if (!format) throw Error(`Unknown model type: ${file}`)
+  const { data, info } = await exportModel(await readPlant(plant, folder), format, { textures })
   const path = resolve(folder, file)
   const before = await readFile(path).catch((error) => {
     if (error.code !== 'ENOENT') throw error

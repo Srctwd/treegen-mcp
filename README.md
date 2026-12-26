@@ -86,6 +86,37 @@ node src/index.js build plants.json OakBush    # only this one
 
 It needs no running server. Files whose content did not change are left alone, and other fields in the list are ignored, so a project can keep its own notes there.
 
+## Put plants in a Godot project
+
+Keep the asset list anywhere inside a Godot 4 project, then:
+
+```sh
+node /path/to/treegen-mcp/src/index.js godot plants.json            # all of them
+node /path/to/treegen-mcp/src/index.js godot plants.json OakBush    # only this one
+```
+
+For each plant it writes the `.glb`, makes `OakBush.tscn` beside it if there is none, imports it, and loads the scene in Godot to check its triangles and textures. It finds `project.godot` by itself and runs `godot` from your `PATH`, or the file named in the `GODOT` environment variable. Needs Godot 4.3 or later; tested with 4.6.
+
+Plants with the same look can share materials instead of each carrying its own textures:
+
+```json
+{
+  "godot": { "materials": "res://nature/materials", "textures": "res://nature/textures" },
+  "assets": {
+    "OakBush": {
+      "file": "../nature/oak-bush.glb",
+      "materials": "english_oak",
+      "textures": false,
+      "plant": { "species": "Bigleaf Hydrangea", "dress_as": "English Oak", "seed": 7, "max_triangles": 1800 }
+    }
+  }
+}
+```
+
+This uses `english_oak_bark.tres`, `english_oak_leaf.tres` and so on, and makes those that are missing from the plant's colour textures. Existing materials and scenes are never replaced. `godot` is optional: materials go to `res://materials` and textures beside them.
+
+To import new textures in your project's own way, name the settings as Godot's `.import` files do: `"godot": { "texture_import": { "process/size_limit": 256, "compress/mode": 2 } }`. It only applies to textures made in that run. Mipmaps are on unless you turn them off.
+
 ## Use it from an AI agent
 
 With the server running:
@@ -100,7 +131,7 @@ Or let the agent's program start it when needed, with no server to keep running:
 claude mcp add --scope user treegen -- node /path/to/treegen-mcp/src/index.js --stdio
 ```
 
-The tools are `search_plants`, `list_controls`, `preview`, `compare_variants`, `export_model`, `save_recipe`, `build_assets` and `inspect_glb`. Then ask, for example:
+The tools are `search_plants`, `list_controls`, `preview`, `compare_variants`, `export_model`, `save_recipe`, `build_assets`, `install_in_godot` and `inspect_glb`. Then ask, for example:
 
 > Make a bush that matches the oak in `english-oak.json`. Start from a real shrub, keep it under 2,000 triangles, show me a few options, then export the best one as `oak-bush.glb`.
 
@@ -118,7 +149,7 @@ Relative paths start at `TREEGEN_OUTPUT_DIR`, or the folder the server runs in.
 
 - Models are the same as those TreeGen's website exports. Pictures are drawn by a simple built-in renderer, so their light and colours differ from the website's.
 - Forests, impostors, LOD bundles and wind previews need a graphics card and are not included.
-- The server only accepts connections from your own computer, and refuses requests made by websites. Agents can write files anywhere your account can, but replace one only when they pass `overwrite: true` or build an asset list that names it.
+- The server only accepts connections from your own computer, and refuses requests made by websites. Agents can write files anywhere your account can, but replace one only when they pass `overwrite: true` or build an asset list that names it. Installing in Godot also runs that project's editor plugins, as opening it would.
 
 ## Development
 

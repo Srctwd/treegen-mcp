@@ -47,6 +47,8 @@ export function inspectGlb(data) {
   }
 }
 
+export const materialsOf = (data) => parse(data).doc.materials ?? []
+
 // The base colour images inside a GLB, by material name.
 export function baseColours(data) {
   const { doc, binary } = parse(data)

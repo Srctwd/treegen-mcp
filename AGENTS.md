@@ -4,7 +4,7 @@ treegen-mcp makes 3D plants on request. It runs TreeGen's generator in Node.js (
 
 ## Making plants
 
-If you have the `treegen` MCP tools, use them. Otherwise run `npm start` and send HTTP requests, or use the build command. A game project may have its own install script around an asset list: look for that first and use it, because it also handles materials and importing.
+If you have the `treegen` MCP tools, use them. Otherwise run `npm start` and send HTTP requests, or use the build command. In a Godot project, use `install_in_godot` on its asset list: it also handles materials and importing. If the project has its own install script, use that instead.
 
 1. **Pick the species for the shape** with `search_plants`. For a bush, start from a shrub, never from a shrunken tree.
 2. **Match the look** with `dress_as`: a species name, or the recipe `.json` of a plant the project already has.
@@ -46,6 +46,7 @@ npm test        # under a minute; run it before every commit
 | `src/render.js` | Draws the pictures |
 | `src/glb.js` | Reads GLB files and removes their textures |
 | `src/list.js` | Asset lists |
+| `src/godot.js`, `src/godot.gd` | Installs an asset list in the Godot project around it |
 | `src/http.js`, `src/mcp.js`, `src/index.js` | HTTP routes, MCP tools, command line |
 | `src/files.js` | Reading and writing files for agents |
 | `src/dom.js`, `src/png.js` | Stand-ins for the few browser features TreeGen's exporters use |
@@ -56,4 +57,5 @@ npm test        # under a minute; run it before every commit
 - **HTTP requests must not read or write files by path.** Only MCP tools and the build command may. Keep the checks on `Host`, `Origin` and `Content-Type` in `src/http.js`: they stop websites from using the server.
 - **With `--stdio`, standard output belongs to MCP.** Log with `console.error`.
 - `vendor/treegen.js` has very long lines. Cut the output when you print errors or search it.
+- **Nothing about one computer or one game in the code.** Paths come from the asset list, `project.godot`, `PATH` or `GODOT`.
 - Keep dependencies few. There is no native code, so it installs anywhere.

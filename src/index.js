@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { installList } from './godot.js'
 import { createHttp } from './http.js'
 import { buildList } from './list.js'
 import { createMcp } from './mcp.js'
@@ -16,8 +17,12 @@ if (command === 'build' && list) {
   // One JSON object per asset, as each is done.
   const results = await buildList(list, only.length ? only : undefined, (result) => console.log(JSON.stringify(result)))
   process.exitCode = results.some((result) => result.error) ? 1 : 0
+} else if (command === 'godot' && list) {
+  const results = await installList(list, only.length ? only : undefined)
+  for (const result of results) console.log(JSON.stringify(result))
+  process.exitCode = results.some((result) => result.error) ? 1 : 0
 } else if (command) {
-  console.error('Usage: treegen-mcp [--port 8765 | --stdio]\n       treegen-mcp build assets.json [name ...]')
+  console.error('Usage: treegen-mcp [--port 8765 | --stdio]\n       treegen-mcp build assets.json [name ...]\n       treegen-mcp godot assets.json [name ...]')
   process.exitCode = 1
 } else if (values.stdio) await createMcp(version).connect(new StdioServerTransport())
 else {
